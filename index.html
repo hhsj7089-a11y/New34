@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<title>네온 시티: v32 가차·오락실·카르텔·달동네·공격모드 2.5D</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    width: 100vw; height: 100dvh; overflow: hidden;
+    background: #090d16; color: #f1f5f9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    touch-action: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .panel {
+    background: rgba(10, 15, 28, 0.84);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    backdrop-filter: blur(6px);
+    border-radius: 10px;
+    pointer-events: auto;
+  }
+
+  /* 좌상단 상태창 + 압축 보조 배지 스택 */
+  #top-left-wrap {
+    position: fixed;
+    top: max(8px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+    pointer-events: none; max-width: 240px;
+  }
+  #top-left { padding: 6px 10px; min-width: 224px; font-size: 11px; }
+  #top-left-mini {
+    display: none; padding: 5px 10px;
+    font-size: 11px; font-weight: 800; color: #e2e8f0;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .stat-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-bottom: 4px; }
+  .money { color: #fbbf24; font-weight: 800; font-size: 12px; }
+  .lv-badge { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; padding: 1px 6px; border-radius: 99px; font-weight: 800; font-size: 10px; }
+  .tier-tag { color: #38bdf8; font-weight: 800; font-size: 9.5px; }
+  .conq-tag { color: #34d399; font-weight: 800; font-size: 9.5px; }
+  .rep-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    margin-bottom: 4px; font-size: 9px; font-weight: 800;
+    background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 6px; padding: 2px 6px;
+  }
+  .rep-good { color: #34d399; }
+  .rep-mid { color: #cbd5e1; }
+  .rep-bad { color: #f87171; }
+  .stat-grid-mini {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px;
+    margin-bottom: 4px; font-size: 9px; text-align: center;
+  }
+  .stat-pill {
+    background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 5px; padding: 1px 2px; font-weight: 800; color: #e2e8f0;
+  }
+  .alt-pill {
+    display: none; margin-bottom: 3px; padding: 1px 6px; border-radius: 6px;
+    background: rgba(20, 83, 45, 0.78); border: 1px solid rgba(74, 222, 128, 0.55);
+    color: #bbf7d0; font-size: 9px; font-weight: 800; text-align: center;
+  }
+  .mini-fold-btn {
+    background: rgba(51, 65, 85, 0.78); color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 6px;
+    padding: 1px 5px; font-size: 9px; font-weight: 800; cursor: pointer;
+    touch-action: manipulation;
+  }
+  .mini-fold-btn:active { transform: scale(0.92); }
+  .bar-wrap { position: relative; height: 8px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; margin-bottom: 3px; }
+  .bar-fill { height: 100%; transition: width 0.12s; }
+  .hp-fill { background: linear-gradient(90deg, #dc2626, #f87171); }
+  .st-fill { background: linear-gradient(90deg, #d97706, #fde047); }
+  .xp-fill { background: linear-gradient(90deg, #6366f1, #38bdf8); }
+  .car-fill { background: linear-gradient(90deg, #10b981, #34d399); }
+  .fuel-fill { background: linear-gradient(90deg, #ea580c, #facc15); }
+  .oxy-fill { background: linear-gradient(90deg, #0284c7, #22d3ee); }
+  .bar-txt { position: absolute; inset: 0; font-size: 8px; line-height: 8px; text-align: center; font-weight: 700; text-shadow: 0 1px 2px #000; }
+
+  #mini-status-stack {
+    display: flex; flex-wrap: wrap; gap: 3px; align-items: center;
+    max-width: 238px; pointer-events: none;
+  }
+  .mini-chip {
+    display: none; align-items: center; gap: 4px;
+    padding: 2px 7px; border-radius: 99px;
+    font-size: 9px; font-weight: 800; line-height: 1.3;
+    pointer-events: auto; cursor: pointer; white-space: nowrap;
+    max-width: 232px; overflow: hidden; text-overflow: ellipsis;
+    background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(148, 163, 184, 0.45);
+    color: #e2e8f0;
+  }
+  .mini-chip.taxi { color: #fef08a; border-color: #facc15; background: rgba(66, 32, 6, 0.92); }
+  .mini-chip.buff { color: #fed7aa; border-color: #fb923c; background: rgba(124, 45, 18, 0.90); pointer-events: none; }
+  .mini-chip.hotel { color: #d8b4fe; border-color: #a855f7; background: rgba(59, 7, 100, 0.90); pointer-events: none; }
+  .mini-chip.op { color: #bae6fd; border-color: #38bdf8; background: rgba(12, 74, 110, 0.92); }
+  .mini-chip.debt { color: #fecaca; border-color: #ef4444; background: rgba(69, 10, 10, 0.92); }
+  .mini-chip.need-shift { color: #fca5a5; border-color: #f87171; background: rgba(69, 10, 10, 0.90); }
+  .mini-chip.done-shift { color: #86efac; border-color: #34d399; background: rgba(6, 78, 59, 0.88); }
+  .mini-chip.quest { color: #f5d0fe; border-color: #e879f9; background: rgba(59, 7, 100, 0.88); }
+  .mini-chip.delivery { color: #fde68a; border-color: #fbbf24; background: rgba(30, 20, 8, 0.88); }
+  .mini-chip.nav { color: #bae6fd; border-color: #38bdf8; background: rgba(8, 25, 48, 0.92); }
+  .mini-chip.police { color: #93c5fd; border-color: #3b82f6; background: rgba(23, 37, 84, 0.94); animation: pulse 1.2s infinite; }
+  .mini-chip.wanted { color: #fecaca; border-color: #ef4444; background: rgba(127, 29, 29, 0.95); animation: pulse 0.8s infinite; pointer-events: none; }
+  #nav-cancel-btn {
+    background: rgba(239, 68, 68, 0.85); color: #fff; border: none;
+    border-radius: 99px; padding: 0 5px; font-size: 8.5px; font-weight: 800; cursor: pointer;
+  }
+
+  /* 상단 중앙: 시간/구역 + 최우선 슬림 배너 */
+  #top-center {
+    position: fixed;
+    top: max(8px, env(safe-area-inset-top));
+    left: 50%; transform: translateX(-50%);
+    padding: 4px 11px; text-align: center; font-size: 10.5px; white-space: nowrap;
+  }
+  #time-line { font-weight: 700; color: #f8fafc; }
+  #zone-line { font-size: 9.5px; color: #cbd5e1; margin-top: 1px; display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .status-pill { padding: 1px 6px; border-radius: 99px; font-weight: 800; font-size: 8.5px; }
+  .pill-safe { background: rgba(16, 185, 129, 0.25); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.5); }
+  .pill-combat { background: rgba(239, 68, 68, 0.34); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.7); animation: pulse 0.8s infinite; }
+  .pill-terror { background: rgba(245, 158, 11, 0.28); color: #fde047; border: 1px solid rgba(251, 191, 36, 0.65); }
+  .pill-night { background: rgba(168, 85, 247, 0.30); color: #e9d5ff; border: 1px solid rgba(192, 132, 252, 0.65); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.55} }
+
+  #banner-stack {
+    position: fixed;
+    top: calc(max(8px, env(safe-area-inset-top)) + 42px);
+    left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    pointer-events: none; max-width: 88vw;
+  }
+
+  /* ★ v32 네온 방송국 뉴스 속보 티커 */
+  #news-ticker {
+    display: none;
+    padding: 4px 12px; font-size: 10px; font-weight: 900; color: #fff;
+    background: linear-gradient(90deg, rgba(185, 28, 28, 0.95), rgba(30, 58, 138, 0.95));
+    border: 1.5px solid #facc15; border-radius: 99px;
+    box-shadow: 0 4px 18px rgba(239, 68, 68, 0.45);
+    white-space: nowrap; max-width: 86vw; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  #boss-hud {
+    display: none;
+    width: min(350px, 84vw);
+    padding: 5px 10px;
+    background: linear-gradient(135deg, rgba(30, 10, 26, 0.94), rgba(15, 23, 42, 0.94));
+    border: 2px solid #f43f5e;
+    border-radius: 10px;
+    box-shadow: 0 0 20px rgba(244, 63, 94, 0.42);
+    pointer-events: none;
+  }
+  #boss-hud.enraged {
+    border-color: #f97316;
+    background: linear-gradient(135deg, rgba(69, 10, 10, 0.96), rgba(30, 10, 26, 0.96));
+    box-shadow: 0 0 26px rgba(249, 115, 22, 0.65);
+  }
+  .boss-head { display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-weight: 900; color: #fda4af; margin-bottom: 3px; }
+  .boss-phase-tag { background: rgba(168, 85, 247, 0.35); border: 1px solid #c084fc; color: #f3e8ff; padding: 1px 6px; border-radius: 99px; font-size: 8.5px; font-weight: 800; }
+  #boss-hud.enraged .boss-phase-tag { background: rgba(239, 68, 68, 0.45); border-color: #fb923c; color: #fef08a; }
+  .boss-bar-wrap { position: relative; height: 10px; background: rgba(0, 0, 0, 0.65); border: 1px solid rgba(244, 63, 94, 0.6); border-radius: 99px; overflow: hidden; }
+  .boss-bar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #be123c, #f43f5e, #fb7185); transition: width 0.1s; }
+  #boss-hud.enraged .boss-bar-fill { background: linear-gradient(90deg, #dc2626, #f97316, #facc15); }
+  .boss-bar-txt { position: absolute; inset: 0; font-size: 8.5px; line-height: 10px; text-align: center; font-weight: 900; color: #fff; text-shadow: 0 1px 2px #000; }
+
+  #invasion-banner {
+    padding: 4px 12px; font-size: 10px; font-weight: 900; color: #fecaca;
+    border: 1.5px solid #ef4444; background: rgba(127, 29, 29, 0.94);
+    border-radius: 99px; display: none; pointer-events: auto; white-space: nowrap; cursor: pointer;
+    box-shadow: 0 3px 14px rgba(239, 68, 68, 0.45); animation: pulse 1s infinite;
+  }
+  #siege-banner {
+    padding: 4px 12px; font-size: 10px; font-weight: 900; color: #fef08a;
+    border: 1.5px solid #f97316; background: rgba(124, 45, 18, 0.94);
+    border-radius: 99px; display: none; pointer-events: none; white-space: nowrap;
+  }
+  #work-banner {
+    padding: 4px 12px; font-size: 10px; font-weight: 800; color: #fef08a;
+    border: 1px solid rgba(250, 204, 21, 0.8); background: rgba(66, 32, 6, 0.92);
+    border-radius: 99px; display: none; pointer-events: none; white-space: nowrap;
+  }
+  #work-banner.training { color: #bae6fd; border-color: rgba(56, 189, 248, 0.85); background: rgba(12, 36, 66, 0.94); }
+
+  /* 무한 방어 전선 & 섬 원정 HUD */
+  #defense-hud {
+    position: fixed;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px);
+    left: 50%; transform: translateX(-50%);
+    display: none; flex-direction: column; align-items: center; gap: 5px;
+    padding: 7px 10px; border: 1.5px solid #f97316;
+    background: rgba(15, 23, 42, 0.93); max-width: 94vw; z-index: 22;
+  }
+  .def-top-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 10.5px; font-weight: 900; }
+  .def-core-wrap { position: relative; width: 100%; height: 9px; background: rgba(0,0,0,0.6); border: 1px solid #475569; border-radius: 99px; overflow: hidden; }
+  .def-core-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8, #34d399); transition: width 0.12s; }
+  .def-core-txt { position: absolute; inset: 0; font-size: 8px; line-height: 9px; text-align: center; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000; }
+  .def-btn-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+  .def-btn {
+    background: #1e293b; color: #f8fafc; border: 1px solid #475569;
+    border-radius: 7px; padding: 4px 7px; font-size: 9.5px; font-weight: 800;
+    cursor: pointer; touch-action: manipulation; white-space: nowrap;
+  }
+  .def-btn:active { transform: scale(0.93); }
+  .def-btn.wall { border-color: #94a3b8; }
+  .def-btn.turret { border-color: #38bdf8; color: #7dd3fc; }
+  .def-btn.mine { border-color: #f97316; color: #fdba74; }
+  .def-btn.repair { border-color: #34d399; color: #86efac; }
+  .def-btn.exit { border-color: #ef4444; color: #fca5a5; background: rgba(127, 29, 29, 0.55); }
+
+  #island-hud, #village-hud {
+    position: fixed;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px);
+    left: 50%; transform: translateX(-50%);
+    display: none; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
+    padding: 6px 10px; border: 1.5px solid #34d399;
+    background: rgba(6, 42, 34, 0.92); max-width: 94vw; z-index: 22;
+    font-size: 10px; font-weight: 800;
+  }
+  #village-hud { border-color: #38bdf8; background: rgba(12, 38, 66, 0.92); }
+  .isl-res { background: rgba(0,0,0,0.4); border: 1px solid rgba(52,211,153,0.4); border-radius: 6px; padding: 2px 7px; color: #d1fae5; }
+
+  #build-preview-bar {
+    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%);
+    padding: 8px 12px; display: none; flex-direction: column; align-items: center; gap: 5px;
+    border: 2px solid #facc15; background: rgba(15, 23, 42, 0.95);
+    box-shadow: 0 6px 26px rgba(250, 204, 21, 0.35); max-width: 95vw; z-index: 25;
+  }
+  .bp-head { font-size: 11px; font-weight: 800; color: #fde047; text-align: center; }
+  .bp-row { display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; }
+  .bp-ctrl { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 7px; padding: 4px 7px; font-size: 10px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  .bp-ctrl:active { transform: scale(0.93); background: #334155; }
+  .bp-ctrl.move { border-color: #38bdf8; color: #bae6fd; background: rgba(14, 116, 144, 0.35); }
+  .bp-val { font-size: 10px; font-weight: 800; color: #bae6fd; min-width: 50px; text-align: center; }
+
+  #sport-hud {
+    position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%);
+    padding: 9px 14px; display: none; flex-direction: column; align-items: center; gap: 6px;
+    border: 2px solid #22c55e; background: rgba(9, 18, 30, 0.94);
+    box-shadow: 0 6px 24px rgba(34, 197, 94, 0.32); width: min(340px, 92vw); z-index: 26;
+  }
+  .sport-top { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 800; color: #86efac; }
+  .sport-meter-wrap { position: relative; width: 100%; height: 18px; background: #0f172a; border: 1px solid #475569; border-radius: 99px; overflow: hidden; }
+  .sport-sweet { position: absolute; top: 0; bottom: 0; left: 38%; width: 24%; background: rgba(34, 197, 94, 0.42); border-left: 2px solid #4ade80; border-right: 2px solid #4ade80; }
+  .sport-cursor { position: absolute; top: 1px; bottom: 1px; width: 8px; left: 50%; transform: translateX(-50%); background: #fde047; border-radius: 99px; box-shadow: 0 0 8px #facc15; }
+  .sport-btns { display: flex; gap: 8px; width: 100%; }
+
+  #custom-interior-bar {
+    position: fixed; bottom: 132px; left: 50%; transform: translateX(-50%);
+    display: none; align-items: center; gap: 6px; pointer-events: auto; z-index: 18;
+  }
+  .cib-btn { padding: 6px 12px; font-size: 11px; font-weight: 800; color: #fff; border-radius: 99px; cursor: pointer; touch-action: manipulation; white-space: nowrap; }
+  #interior-deco-btn { background: linear-gradient(135deg, #d97706, #b45309); border: 2px solid #fde68a; box-shadow: 0 4px 14px rgba(217, 119, 6, 0.45); }
+  #ally-train-btn { display: none; background: linear-gradient(135deg, #2563eb, #1d4ed8); border: 2px solid #93c5fd; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.45); }
+
+  /* 우상단 메뉴 & 일반/공격 모드 버튼 & 미니맵 */
+  #top-right {
+    position: fixed;
+    top: max(8px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+    display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
+    pointer-events: none;
+  }
+  .right-top-row { display: flex; align-items: flex-start; gap: 5px; pointer-events: auto; }
+  .hud-btn {
+    background: rgba(15, 23, 42, 0.86); color: #f1f5f9;
+    border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 8px;
+    padding: 5px 8px; font-size: 10px; font-weight: 700; cursor: pointer;
+    touch-action: manipulation; white-space: nowrap;
+  }
+  .hud-btn:active { transform: scale(0.94); background: #1e293b; }
+  .hud-btn.fs-active { border-color: #38bdf8; color: #38bdf8; background: rgba(14, 116, 144, 0.35); }
+  /* ★ v32 일반/공격 모드 전환 버튼 */
+  #btn-atk-mode {
+    border-color: #34d399; color: #86efac; background: rgba(6, 78, 59, 0.86);
+  }
+  #btn-atk-mode.outlaw {
+    border-color: #ef4444; color: #fecaca; background: rgba(153, 27, 27, 0.94);
+    box-shadow: 0 0 12px rgba(239, 68, 68, 0.65); animation: pulse 1.1s infinite;
+  }
+  #right-menu-drawer { display: none; grid-template-columns: repeat(3, auto); gap: 4px; padding: 6px; pointer-events: auto; }
+  #right-menu-drawer.open { display: grid; }
+
+  #minimap-box { width: 94px; height: 96px; padding: 3px; position: relative; display: flex; flex-direction: column; align-items: center; }
+  #minimap-head-row { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0 2px 2px; font-size: 8px; color: #94a3b8; }
+  #minimap { width: 86px; height: 64px; border-radius: 6px; background: #070b14; cursor: pointer; }
+  #coord-txt { font-size: 8px; color: #94a3b8; margin-top: 1px; }
+  #minimap-mini { display: none; padding: 5px 8px; font-size: 10px; font-weight: 800; color: #7dd3fc; cursor: pointer; touch-action: manipulation; }
+
+  #bottom-bar {
+    position: fixed; bottom: max(8px, env(safe-area-inset-bottom));
+    left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 5px; padding: 5px 8px;
+  }
+  .slot-btn {
+    width: 56px; height: 46px; background: rgba(15, 23, 42, 0.86);
+    border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 8px; color: #f8fafc;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative; cursor: pointer; overflow: hidden; touch-action: manipulation;
+  }
+  .slot-btn.weapon-slot { width: 72px; border-color: #f59e0b; background: rgba(45, 26, 8, 0.85); }
+  .slot-btn.skill-cfg-btn { width: 34px; height: 46px; border-color: rgba(56, 189, 248, 0.55); background: rgba(14, 116, 144, 0.32); color: #7dd3fc; }
+  .slot-btn .ico { font-size: 15px; line-height: 1; }
+  .slot-btn .lbl { font-size: 8px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62px; color: #cbd5e1; }
+  .slot-btn .key-num { position: absolute; top: 2px; left: 4px; font-size: 8px; color: #38bdf8; font-weight: 800; }
+  .slot-btn .cd-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.72); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #f8fafc; }
+
+  #interact-btn, #talk-btn {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    color: #fff; border-radius: 99px; font-weight: 800;
+    cursor: pointer; display: none; pointer-events: auto;
+    touch-action: manipulation; white-space: nowrap;
+  }
+  #talk-btn { bottom: 62px; padding: 6px 13px; font-size: 11px; background: linear-gradient(135deg, #3b82f6, #2563eb); border: 2px solid #bae6fd; box-shadow: 0 4px 14px rgba(59, 130, 246, 0.45); }
+  #interact-btn { bottom: 96px; padding: 6px 14px; font-size: 11px; background: linear-gradient(135deg, #10b981, #059669); border: 2px solid #a7f3d0; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45); }
+
+  #joy-zone {
+    position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: max(14px, env(safe-area-inset-left));
+    width: 108px; height: 108px; border-radius: 50%;
+    background: rgba(148, 163, 184, 0.14); border: 2px solid rgba(56, 189, 248, 0.38);
+    pointer-events: auto; touch-action: none;
+  }
+  #joy-knob {
+    position: absolute; left: 50%; top: 50%; width: 42px; height: 42px;
+    margin: -21px 0 0 -21px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #38bdf8, #0284c7);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.6); pointer-events: none;
+  }
+
+  #action-pad {
+    position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right));
+    display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none;
+  }
+  .action-row { display: flex; align-items: flex-end; gap: 8px; pointer-events: auto; }
+  .act-btn {
+    border-radius: 50%; border: 2px solid rgba(255,255,255,0.35);
+    color: #fff; font-weight: 800; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; cursor: pointer;
+    touch-action: manipulation; box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+    text-align: center; line-height: 1.15;
+  }
+  .act-btn:active { transform: scale(0.92); }
+  #btn-car { width: 54px; height: 54px; font-size: 9px; background: radial-gradient(circle, rgba(16,185,129,0.88), rgba(4,120,87,0.92)); display: none; }
+  #btn-jump { width: 56px; height: 56px; font-size: 10px; background: radial-gradient(circle, rgba(168,85,247,0.92), rgba(107,33,168,0.95)); }
+  #btn-dash { width: 60px; height: 60px; font-size: 10px; background: radial-gradient(circle, rgba(245,158,11,0.90), rgba(180,83,9,0.95)); }
+  #btn-dash.active { box-shadow: 0 0 16px rgba(251, 191, 36, 0.85); border-color: #fef08a; }
+  #btn-atk { width: 72px; height: 72px; font-size: 12px; background: radial-gradient(circle, rgba(239,68,68,0.92), rgba(185,28,28,0.95)); }
+
+  /* 모달 */
+  #modal-backdrop {
+    position: fixed; inset: 0; background: rgba(2, 6, 23, 0.76);
+    backdrop-filter: blur(4px); z-index: 50;
+    display: none; align-items: center; justify-content: center; padding: 12px;
+  }
+  #modal-box {
+    width: min(650px, 96vw); max-height: 88dvh;
+    background: #0f172a; border: 1px solid #334155; border-radius: 14px;
+    display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.7);
+  }
+  #modal-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: #1e293b; border-bottom: 1px solid #334155; font-weight: 800; font-size: 14px; }
+  .close-btn { background: #334155; color: #fff; border: none; border-radius: 8px; padding: 4px 10px; font-weight: 800; cursor: pointer; }
+  #modal-body { padding: 12px 14px; overflow-y: auto; font-size: 12px; line-height: 1.5; }
+  .tab-bar { display: flex; gap: 5px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tab-btn { background: #1e293b; color: #94a3b8; border: 1px solid #334155; border-radius: 8px; padding: 5px 9px; font-size: 11px; font-weight: 800; cursor: pointer; }
+  .tab-btn.active { background: #2563eb; color: #fff; border-color: #60a5fa; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .card-title { font-weight: 800; font-size: 12px; color: #f8fafc; }
+  .card-desc { font-size: 10px; color: #94a3b8; margin-top: 2px; }
+  .m-btn { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; touch-action: manipulation; }
+  .m-btn.green { background: #059669; }
+  .m-btn.amber { background: #d97706; }
+  .m-btn.red { background: #dc2626; }
+  .m-btn.gray { background: #475569; }
+  .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .info-chip { background: #0b1220; border: 1px solid #334155; border-radius: 8px; padding: 4px 8px; font-size: 11px; }
+
+  /* ★ v32 가차 도감 & 3슬롯 세이브 & 오락실 미니게임 스타일 */
+  .gacha-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 7px; margin-top: 8px; }
+  .gacha-item { background: #0b1220; border: 1.5px solid #334155; border-radius: 9px; padding: 8px; text-align: center; }
+  .gacha-item.rar-n { border-color: #64748b; }
+  .gacha-item.rar-r { border-color: #38bdf8; }
+  .gacha-item.rar-sr { border-color: #c084fc; box-shadow: 0 0 10px rgba(192,132,252,0.22); }
+  .gacha-item.rar-ssr { border-color: #facc15; box-shadow: 0 0 14px rgba(250,204,21,0.35); }
+  .save-slot-card { background: #131c2e; border: 1.5px solid #334155; border-radius: 10px; padding: 9px 11px; margin-bottom: 7px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .save-slot-card.active-slot { border-color: #38bdf8; background: rgba(14, 116, 144, 0.16); }
+
+  #arcade-overlay {
+    position: fixed; inset: 0; z-index: 88; background: rgba(2, 6, 23, 0.88);
+    backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 14px;
+  }
+  .arcade-card {
+    width: min(440px, 94vw); background: #0f172a; border: 2px solid #e879f9;
+    border-radius: 16px; padding: 14px; box-shadow: 0 0 36px rgba(232, 121, 249, 0.35);
+    display: flex; flex-direction: column; gap: 10px; text-align: center;
+  }
+  #arcade-canvas { width: 100%; height: 220px; border-radius: 10px; background: #070b14; border: 1px solid #334155; display: block; }
+  .arcade-ctrl-row { display: flex; gap: 8px; justify-content: center; }
+
+  /* 버튼 크기 · 위치 편집기 (내장) */
+  #layout-editor-bar {
+    position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    z-index: 120; display: none; flex-direction: column; gap: 6px;
+    width: min(390px, 94vw); padding: 10px 12px;
+    background: rgba(9, 15, 29, 0.96); border: 2px solid #38bdf8; border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75); pointer-events: auto;
+  }
+  .le-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 900; color: #7dd3fc; }
+  .le-tabs { display: flex; gap: 4px; }
+  .le-tab { flex: 1; padding: 5px 4px; font-size: 10.5px; font-weight: 800; background: #1e293b; color: #94a3b8; border: 1px solid #334155; border-radius: 7px; cursor: pointer; }
+  .le-tab.active { background: #2563eb; color: #fff; border-color: #60a5fa; }
+  .le-row { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; color: #e2e8f0; }
+  .le-row input[type="range"] { flex: 1; accent-color: #38bdf8; }
+  .le-val { min-width: 38px; text-align: right; color: #fde047; font-weight: 800; }
+  .le-btns { display: flex; gap: 6px; margin-top: 2px; }
+  .le-hint { font-size: 10px; color: #94a3b8; text-align: center; }
+  body.layout-edit-mode #joy-zone,
+  body.layout-edit-mode #action-pad,
+  body.layout-edit-mode #bottom-bar { outline: 2px dashed #facc15 !important; outline-offset: 4px; cursor: grab !important; pointer-events: auto !important; }
+  body.layout-edit-mode .le-selected { outline: 3px solid #38bdf8 !important; box-shadow: 0 0 18px rgba(56, 189, 248, 0.7) !important; }
+
+  .note-textarea { width: 100%; min-height: 76px; resize: vertical; background: #080d18; color: #f1f5f9; border: 1px solid #475569; border-radius: 9px; padding: 8px 10px; font-size: 11.5px; line-height: 1.5; font-family: inherit; user-select: text; -webkit-user-select: text; }
+  .ally-status-tag { display: inline-block; padding: 1px 6px; border-radius: 99px; font-size: 9px; font-weight: 800; margin-left: 4px; }
+  .ally-status-tag.active { background: rgba(16, 185, 129, 0.25); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.5); }
+  .ally-status-tag.home { background: rgba(148, 163, 184, 0.20); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.45); }
+  .hub-badge { display: inline-block; padding: 1px 6px; border-radius: 6px; font-size: 9px; font-weight: 800; margin-left: 4px; background: rgba(56, 189, 248, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.5); }
+  .chat-box { background: #080d18; border: 1px solid #334155; border-radius: 10px; padding: 8px; max-height: 210px; overflow-y: auto; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .chat-msg { padding: 6px 9px; border-radius: 9px; font-size: 11px; max-width: 88%; line-height: 1.4; }
+  .chat-msg.sys { align-self: center; background: rgba(56, 189, 248, 0.16); color: #7dd3fc; font-weight: 700; font-size: 10px; text-align: center; }
+  .chat-msg.ally { align-self: flex-start; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+  .chat-msg.me { align-self: flex-end; background: #1d4ed8; color: #fff; }
+  .def-report { background: #0b1220; border: 2px solid #38bdf8; border-radius: 12px; padding: 12px; margin-bottom: 10px; text-align: center; }
+  .def-grade { font-size: 20px; font-weight: 900; margin: 4px 0; }
+  .bus-badge { display: inline-block; padding: 1px 6px; border-radius: 6px; font-size: 10px; font-weight: 900; color: #fff; margin-right: 4px; }
+  .floor-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin: 8px 0; }
+  .floor-btn { background: #1e293b; color: #e2e8f0; border: 1px solid #475569; border-radius: 9px; padding: 10px 6px; font-size: 12px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  .floor-btn.cur { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+  .badge-own { display: inline-block; background: rgba(16, 185, 129, 0.22); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.5); border-radius: 99px; padding: 1px 6px; font-size: 9px; font-weight: 800; margin-left: 4px; }
+  .casino-stage { background: #09121e; border: 1px solid #334155; border-radius: 12px; padding: 12px; margin-bottom: 10px; text-align: center; }
+  .slot-reels { display: flex; justify-content: center; gap: 10px; margin: 10px 0; }
+  .reel-box { width: 64px; height: 64px; border-radius: 10px; background: #1e293b; border: 2px solid #fbbf24; display: flex; align-items: center; justify-content: center; font-size: 30px; box-shadow: inset 0 0 12px rgba(0,0,0,0.6); }
+  .stock-card { background: #131c2e; border: 1px solid #334155; border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .stock-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .stock-price-up { color: #f87171; font-weight: 800; }
+  .stock-price-dn { color: #38bdf8; font-weight: 800; }
+  .stock-chart-svg { width: 100%; height: 42px; background: #090d16; border-radius: 6px; border: 1px solid rgba(148,163,184,0.2); display: block; }
+  .stock-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+
+  #tutorial-overlay { position: fixed; inset: 0; z-index: 95; background: radial-gradient(circle at 50% 35%, rgba(30, 41, 59, 0.94), rgba(2, 6, 23, 0.98)); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .tut-card { width: min(560px, 95vw); background: #0f172a; border: 2px solid #38bdf8; border-radius: 16px; padding: 20px 22px; box-shadow: 0 0 42px rgba(56, 189, 248, 0.28); display: flex; flex-direction: column; gap: 12px; }
+  .tut-badge { align-self: flex-start; background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.55); border-radius: 99px; padding: 2px 10px; font-size: 10px; font-weight: 800; }
+  .tut-title { font-size: 18px; font-weight: 900; color: #f8fafc; line-height: 1.3; }
+  .tut-body { font-size: 13px; color: #cbd5e1; line-height: 1.65; min-height: 92px; }
+  .tut-dots { display: flex; gap: 6px; justify-content: center; margin-top: 2px; }
+  .tut-dot { width: 8px; height: 8px; border-radius: 50%; background: #334155; }
+  .tut-dot.active { background: #38bdf8; width: 22px; border-radius: 99px; }
+  .tut-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+
+  #gameover-overlay { position: fixed; inset: 0; z-index: 98; background: radial-gradient(circle at 50% 40%, rgba(127, 29, 29, 0.82), rgba(2, 6, 23, 0.97)); backdrop-filter: blur(7px); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .go-card { width: min(460px, 94vw); background: #0b0f1c; border: 2px solid #ef4444; border-radius: 16px; padding: 24px 22px; text-align: center; box-shadow: 0 0 48px rgba(239, 68, 68, 0.45); display: flex; flex-direction: column; gap: 12px; }
+  .go-title { font-size: 30px; font-weight: 900; color: #ef4444; letter-spacing: 3px; text-shadow: 0 0 18px rgba(239,68,68,0.65); }
+  .go-sub { font-size: 12px; color: #cbd5e1; line-height: 1.6; }
+  .go-stats { background: rgba(30, 41, 59, 0.72); border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; font-size: 11px; color: #e2e8f0; line-height: 1.7; }
+  .go-btns { display: flex; gap: 8px; justify-content: center; margin-top: 4px; flex-wrap: wrap; }
+
+  #worldmap-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.86); backdrop-filter: blur(6px); z-index: 55; display: none; align-items: center; justify-content: center; padding: 8px; }
+  #worldmap-box { width: 96vw; height: 92dvh; background: #0b1220; border: 2px solid #38bdf8; border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 0 36px rgba(56, 189, 248, 0.28); }
+  #worldmap-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 14px; background: #131f36; border-bottom: 1px solid #334155; font-weight: 800; font-size: 13px; flex-shrink: 0; }
+  #worldmap-wrap { flex: 1; display: flex; min-height: 0; position: relative; }
+  #worldmap-canvas { flex: 1; width: 100%; height: 100%; display: block; }
+  #worldmap-legend { width: 230px; background: rgba(15, 23, 42, 0.94); border-left: 1px solid #334155; padding: 8px 10px; overflow-y: auto; font-size: 11px; flex-shrink: 0; }
+  .leg-item { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; padding: 5px 6px; background: rgba(30, 41, 59, 0.72); border-radius: 7px; cursor: pointer; }
+  .leg-dot { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
+
+  #subway-overlay { position: fixed; inset: 0; z-index: 80; background: #020617; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 14px; text-align: center; }
+  .subway-card { width: min(520px, 94vw); background: rgba(15, 23, 42, 0.94); border: 2px solid #38bdf8; border-radius: 16px; padding: 14px 16px; box-shadow: 0 0 40px rgba(56, 189, 248, 0.3); }
+  #subway-anim-canvas { width: 100%; height: 155px; border-radius: 10px; border: 1px solid #334155; background: #070c18; margin-bottom: 10px; display: block; }
+  .subway-title { font-size: 16px; font-weight: 900; color: #38bdf8; margin-bottom: 4px; }
+  .subway-route { font-size: 12px; font-weight: 700; color: #f8fafc; margin-bottom: 10px; }
+  .subway-track { position: relative; height: 22px; background: #020617; border: 1px solid #334155; border-radius: 99px; overflow: hidden; margin-bottom: 8px; }
+  .subway-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, #38bdf8, #a7f3d0); transition: width 0.1s linear; }
+  .subway-train-ico { position: absolute; top: 1px; font-size: 15px; transform: translateX(-50%); transition: left 0.1s linear; }
+  .subway-eta { font-size: 11px; color: #94a3b8; font-weight: 700; }
+
+  #toast {
+    position: fixed;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 64px);
+    left: 50%; transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.94); color: #f8fafc; border: 1px solid #38bdf8;
+    border-radius: 99px; padding: 5px 13px; font-size: 10.5px; font-weight: 700;
+    z-index: 99; opacity: 0; pointer-events: none; transition: opacity 0.22s;
+    white-space: nowrap; max-width: 88vw; overflow: hidden; text-overflow: ellipsis;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="top-left-wrap">
+    <button id="top-left-mini" class="panel" onclick="toggleLeftHud(true)">📊 상태창 펼치기</button>
+    <div id="top-left" class="panel">
+      <div class="stat-row">
+        <span class="lv-badge" id="ui-lv">Lv.1</span>
+        <span class="money" id="ui-money">$450</span>
+        <button class="mini-fold-btn" onclick="toggleLeftHud(false)">▲ 접기</button>
+      </div>
+      <div class="stat-row" style="margin-bottom:3px">
+        <span class="tier-tag" id="ui-tier">등급: 운동 안 한 일반인</span>
+        <span class="conq-tag" id="ui-conq">요새 0/50</span>
+      </div>
+      <!-- ★ v32 시민 평판 표시 -->
+      <div class="rep-row">
+        <span>⭐ 시민 평판</span>
+        <span id="ui-rep" class="rep-mid">보통 (0)</span>
+      </div>
+      <div class="stat-grid-mini">
+        <div class="stat-pill" id="st-vit">체1</div>
+        <div class="stat-pill" id="st-pow">힘1</div>
+        <div class="stat-pill" id="st-spd">속1</div>
+        <div class="stat-pill" id="st-tec">기1</div>
+      </div>
+      <div class="alt-pill" id="ui-alt">🏔️ 산악 고도: 0m / 400m</div>
+      <div class="bar-wrap"><div class="bar-fill hp-fill" id="bar-hp" style="width:100%"></div><div class="bar-txt" id="txt-hp">80 / 80</div></div>
+      <div class="bar-wrap"><div class="bar-fill st-fill" id="bar-st" style="width:100%"></div><div class="bar-txt" id="txt-st">85 / 85</div></div>
+      <div class="bar-wrap" id="oxy-hp-wrap" style="display:none"><div class="bar-fill oxy-fill" id="bar-oxy" style="width:100%"></div><div class="bar-txt" id="txt-oxy">수영 산소 100%</div></div>
+      <div class="bar-wrap" id="car-hp-wrap" style="display:none"><div class="bar-fill car-fill" id="bar-car" style="width:100%"></div><div class="bar-txt" id="txt-car">차량 내구도 100%</div></div>
+      <div class="bar-wrap" id="car-fuel-wrap" style="display:none"><div class="bar-fill fuel-fill" id="bar-fuel" style="width:100%"></div><div class="bar-txt" id="txt-fuel">⛽ 연료 150L / 150L</div></div>
+      <div class="bar-wrap" style="margin-bottom:0"><div class="bar-fill xp-fill" id="bar-xp" style="width:0%"></div><div class="bar-txt" id="txt-xp">성장 0%</div></div>
+    </div>
+
+    <div id="mini-status-stack">
+      <div id="wanted-chip" class="mini-chip wanted">🚨 경찰 수배 추격 중!</div>
+      <div id="police-support-chip" class="mini-chip police" onclick="requestPoliceSupport()">🚔 경찰 지원 요청</div>
+      <div id="hotel-buff-chip" class="mini-chip hotel">🏨 호텔 숙박 버프</div>
+      <div id="taxi-banner" class="mini-chip taxi" onclick="openWorldMap()">🚕 택시 운행</div>
+      <div id="buff-banner" class="mini-chip buff">🏮 야시장 버프</div>
+      <div id="op-banner" class="mini-chip op" onclick="openModal('internet_chat')">⚔️ 합동작전</div>
+      <div id="debt-banner" class="mini-chip debt" onclick="openModal('internet_finance')">⚠️ 사채 연체</div>
+      <div id="job-banner" class="mini-chip" onclick="openModal('internet_nav')">📅 직장</div>
+      <div id="quest-banner" class="mini-chip quest" onclick="openWorldMap()">📜 의뢰</div>
+      <div id="delivery-banner" class="mini-chip delivery" onclick="openWorldMap()">📦 배달</div>
+      <div id="nav-banner" class="mini-chip nav">
+        <span id="nav-banner-txt" onclick="openModal('internet_nav')">🧭 내비</span>
+        <button id="nav-cancel-btn" onclick="clearNavTarget()">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="top-center" class="panel">
+    <div id="time-line">1일차 · 낮 09:00 · ☀️ 맑음</div>
+    <div id="zone-line">
+      <span id="ui-zone">구시가지 · 1구역</span>
+      <span id="ui-combat" class="status-pill pill-terror">🏰 요새 ★1</span>
+    </div>
+  </div>
+
+  <div id="banner-stack">
+    <div id="news-ticker">📺 [네온 방송 속보] 도시 주요 소식</div>
+    <div id="boss-hud">
+      <div class="boss-head">
+        <span id="boss-name-txt">🤖 [중간 관리자] 첨단 강화슈트 사령관</span>
+        <span class="boss-phase-tag" id="boss-phase-txt">EXO-SUIT</span>
+      </div>
+      <div class="boss-bar-wrap">
+        <div class="boss-bar-fill" id="boss-bar-fill"></div>
+        <div class="boss-bar-txt" id="boss-bar-txt">2400 / 2400</div>
+      </div>
+    </div>
+    <div id="invasion-banner" onclick="openModal('invasion_response')">🚨 침공 경보! 클릭해 헬기 출동 · 선발대 파견</div>
+    <div id="siege-banner">🏰 다층 요새 공략 중! 현재 1F · 내부 테러군 소탕 필요</div>
+    <div id="work-banner">📦 근무/훈련 중... 5.0초</div>
+  </div>
+
+  <div id="defense-hud" class="panel">
+    <div class="def-top-row">
+      <span id="def-wave-txt" style="color:#fde047">🛡️ 무한 방어 · WAVE 1</span>
+      <span id="def-pt-txt" style="color:#38bdf8">⚡ 전장 포인트: 150 PT</span>
+    </div>
+    <div class="def-core-wrap">
+      <div class="def-core-fill" id="def-core-fill"></div>
+      <div class="def-core-txt" id="def-core-txt">방어 기지 코어 1000 / 1000</div>
+    </div>
+    <div class="def-btn-row">
+      <button class="def-btn wall" onclick="placeDefenseItem('wall')">🧱 방어벽 (40PT)</button>
+      <button class="def-btn turret" onclick="placeDefenseItem('turret')">🔫 자동포탑 (100PT)</button>
+      <button class="def-btn mine" onclick="placeDefenseItem('mine')">💣 대전차지뢰 (60PT)</button>
+      <button class="def-btn repair" onclick="repairAllDefenseWalls()">🔧 전체수리 (50PT)</button>
+      <button class="def-btn exit" onclick="returnToMainland('airport')">✈️ 본토 귀환</button>
+    </div>
+  </div>
+
+  <div id="island-hud" class="panel">
+    <span class="isl-res" id="isl-wood-txt">🪵 목재 0</span>
+    <span class="isl-res" id="isl-stone-txt">🪨 석재 0</span>
+    <button class="def-btn repair" onclick="openModal('island_campfire')">🔥 모닥불 요리</button>
+    <button class="def-btn wall" onclick="buildIslandCabin()">🏡 통나무집 (목6·석4)</button>
+    <button class="def-btn exit" onclick="returnToMainland('ferry')">🚢 본토 귀환</button>
+  </div>
+
+  <div id="village-hud" class="panel">
+    <span style="color:#bae6fd">🏡 평화로운 큰 섬 마을</span>
+    <button class="def-btn turret" onclick="openModal('village_market')">🐟 섬 특산물·식당</button>
+    <button class="def-btn exit" onclick="returnToMainland('ferry')">🚢 본토 귀환</button>
+  </div>
+
+  <div id="build-preview-bar" class="panel">
+    <div class="bp-head" id="bp-title">📐 부지 영역 고정 조절</div>
+    <div class="bp-row">
+      <button class="bp-ctrl move" onclick="moveBuildPreview(0, -40)">⬆️ 위로</button>
+      <button class="bp-ctrl move" onclick="moveBuildPreview(0, 40)">⬇️ 아래</button>
+      <button class="bp-ctrl move" onclick="moveBuildPreview(-40, 0)">⬅️ 왼쪽</button>
+      <button class="bp-ctrl move" onclick="moveBuildPreview(40, 0)">➡️ 오른쪽</button>
+      <button class="bp-ctrl move" onclick="snapBuildPreviewToPlayer()">📍 내 앞 맞춤</button>
+    </div>
+    <div class="bp-row">
+      <button class="bp-ctrl" onclick="resizeBuildPreview(-40, 0, 0)">가로 －</button>
+      <span class="bp-val" id="bp-w-txt">W: 240</span>
+      <button class="bp-ctrl" onclick="resizeBuildPreview(40, 0, 0)">가로 ＋</button>
+      <button class="bp-ctrl" onclick="resizeBuildPreview(0, -40, 0)">세로 －</button>
+      <span class="bp-val" id="bp-h-txt">H: 180</span>
+      <button class="bp-ctrl" onclick="resizeBuildPreview(0, 40, 0)">세로 ＋</button>
+      <span id="bp-floor-wrap" style="display:inline-flex;align-items:center;gap:4px">
+        <button class="bp-ctrl" onclick="resizeBuildPreview(0, 0, -1)">층 －</button>
+        <span class="bp-val" id="bp-f-txt" style="min-width:28px">2F</span>
+        <button class="bp-ctrl" onclick="resizeBuildPreview(0, 0, 1)">층 ＋</button>
+      </span>
+    </div>
+    <div class="bp-row">
+      <span style="font-size:10px;color:#fbbf24;font-weight:800" id="bp-cost-txt">기초: $1,400 · 본건축: $2,800</span>
+      <button class="m-btn green" onclick="confirmBuildPreview()">✅ 이 영역 확정</button>
+      <button class="m-btn red" onclick="cancelBuildPreview()">✕ 취소</button>
+    </div>
+  </div>
+
+  <div id="sport-hud" class="panel">
+    <div class="sport-top">
+      <span id="sport-title">🏀 스트리트 농구 경기</span>
+      <span id="sport-score">점수: 0 · 남은 슛: 5</span>
+    </div>
+    <div class="sport-meter-wrap">
+      <div class="sport-sweet"></div>
+      <div class="sport-cursor" id="sport-cursor"></div>
+    </div>
+    <div class="sport-btns">
+      <button class="m-btn green" style="flex:2" onclick="triggerSportShoot()">🎯 타이밍 슛! (Space)</button>
+      <button class="m-btn red" style="flex:1" onclick="stopSportGame(false)">종료</button>
+    </div>
+  </div>
+
+  <div id="top-right">
+    <div class="right-top-row">
+      <!-- ★ v32 일반 모드 ↔ 공격 모드 전환 버튼 -->
+      <button class="hud-btn" id="btn-atk-mode" onclick="toggleAttackMode()" title="공격 모드: 시민·건물 공격 가능 (평판 하락)">🛡️ 일반</button>
+      <button class="hud-btn" style="border-color:#38bdf8;color:#7dd3fc" onclick="openModal('internet_notes')">📱 폰/노트</button>
+      <button class="hud-btn" id="btn-toggle-menu" onclick="toggleRightMenu()">☰ 메뉴 ▼</button>
+      <button id="minimap-mini" class="panel" onclick="toggleMinimapHud(true)">🗺️ 맵</button>
+      <div id="minimap-box" class="panel">
+        <div id="minimap-head-row">
+          <span onclick="openWorldMap()" style="cursor:pointer;color:#7dd3fc;font-weight:800">🗺️ 지도</span>
+          <button class="mini-fold-btn" style="padding:0 4px;font-size:8px" onclick="toggleMinimapHud(false)">✕</button>
+        </div>
+        <canvas id="minimap" width="86" height="64" onclick="openWorldMap()"></canvas>
+        <div id="coord-txt">0.00km, 0.00km</div>
+      </div>
+    </div>
+    <div id="right-menu-drawer" class="panel">
+      <button class="hud-btn" onclick="openModal('allies')">👥 동료 호출</button>
+      <button class="hud-btn" style="border-color:#38bdf8;color:#7dd3fc" onclick="openModal('internet_notes')">📝 구역 노트</button>
+      <button class="hud-btn" onclick="openModal('train_status')">🥋 수련/숙련</button>
+      <button class="hud-btn" style="border-color:#f59e0b;color:#fde047" onclick="openModal('build_menu')">🏗️ 건축/산개발</button>
+      <button class="hud-btn" style="border-color:#facc15;color:#fef08a" onclick="openModal('taxi_call')">🚕 택시호출</button>
+      <button class="hud-btn" style="border-color:#22c55e;color:#86efac" onclick="openModal('internet_clubs')">⚽ 동호회</button>
+      <button class="hud-btn" style="border-color:#facc15;color:#fef08a" onclick="openLayoutEditor()">🎛️ 버튼 배치</button>
+      <button class="hud-btn" id="btn-fs" onclick="toggleFullscreen()">⛶ 전체</button>
+      <button class="hud-btn" onclick="adjustZoom(-0.1)">🔍－</button>
+      <button class="hud-btn" onclick="adjustZoom(0.1)">🔍＋</button>
+      <button class="hud-btn" onclick="openModal('settings')">⚙️ 설정</button>
+    </div>
+  </div>
+
+  <div id="custom-interior-bar">
+    <button id="interior-deco-btn" class="cib-btn" onclick="openModal('interior_deco')">🛠️ 인테리어 꾸미기</button>
+    <button id="ally-train-btn" class="cib-btn" onclick="openModal('ally_joint_train')">👥 동료 합동 훈련</button>
+  </div>
+
+  <button id="talk-btn" onclick="openSmallTalk()">[F] 💬 시민 대화 / 캐스팅</button>
+  <button id="interact-btn" onclick="triggerInteract()">[E] 입장하기</button>
+
+  <div id="bottom-bar" class="panel">
+    <button class="slot-btn weapon-slot" id="slot-w-btn" onclick="openModal('weapons')" title="보유 무기 & 숙련도">
+      <span class="ico" id="slot-w-ico">🥊</span>
+      <span class="lbl" id="slot-w-name">너클 (숙1)</span>
+    </button>
+    <button class="slot-btn" onpointerdown="event.preventDefault();useSkill(0)">
+      <span class="key-num">1</span>
+      <span class="ico" id="sk0-ico">🥊</span>
+      <span class="lbl" id="sk0-name">원투</span>
+      <div class="cd-overlay" id="sk0-cd" style="display:none"></div>
+    </button>
+    <button class="slot-btn" onpointerdown="event.preventDefault();useSkill(1)">
+      <span class="key-num">2</span>
+      <span class="ico" id="sk1-ico">➖</span>
+      <span class="lbl" id="sk1-name">빈칸</span>
+      <div class="cd-overlay" id="sk1-cd" style="display:none"></div>
+    </button>
+    <button class="slot-btn" onpointerdown="event.preventDefault();useSkill(2)">
+      <span class="key-num">3</span>
+      <span class="ico" id="sk2-ico">➖</span>
+      <span class="lbl" id="sk2-name">빈칸</span>
+      <div class="cd-overlay" id="sk2-cd" style="display:none"></div>
+    </button>
+    <button class="slot-btn skill-cfg-btn" onclick="openModal('skills')" title="무술별 스킬 세팅">
+      <span class="ico">⚙️</span>
+      <span class="lbl">스킬</span>
+    </button>
+  </div>
+
+  <div id="joy-zone"><div id="joy-knob"></div></div>
+
+  <div id="action-pad">
+    <div class="action-row">
+      <button class="act-btn" id="btn-car" onclick="toggleVehicle()">🚲<br>탑승</button>
+      <button class="act-btn" id="btn-jump" onpointerdown="event.preventDefault();triggerPlayerJump()">🦘<br>점프</button>
+    </div>
+    <div class="action-row">
+      <button class="act-btn" id="btn-dash">⚡<br>질주</button>
+      <button class="act-btn" id="btn-atk">⚔️<br>공격</button>
+    </div>
+  </div>
+</div>
+
+<!-- ★ v32 버튼 크기·위치 편집기 (내장) -->
+<div id="layout-editor-bar">
+  <div class="le-head">
+    <span>🎛️ 버튼 크기 · 위치 편집 모드</span>
+    <span style="font-size:10px;color:#fde047">드래그로 이동</span>
+  </div>
+  <div class="le-tabs">
+    <button class="le-tab active" id="le-tab-joy" onclick="selectLayoutTarget('joy')">🕹️ 조이스틱</button>
+    <button class="le-tab" id="le-tab-act" onclick="selectLayoutTarget('act')">⚔️ 액션 패드</button>
+    <button class="le-tab" id="le-tab-bar" onclick="selectLayoutTarget('bar')">⚡ 스킬바</button>
+  </div>
+  <div class="le-row">
+    <span>크기</span>
+    <input type="range" id="le-scale" min="0.7" max="1.4" step="0.05" value="1" oninput="updateLayoutSlider()" />
+    <span class="le-val" id="le-scale-val">100%</span>
+  </div>
+  <div class="le-row">
+    <span>투명도</span>
+    <input type="range" id="le-alpha" min="0.4" max="1" step="0.05" value="1" oninput="updateLayoutSlider()" />
+    <span class="le-val" id="le-alpha-val">100%</span>
+  </div>
+  <div class="le-hint">원하는 버튼을 끌어다 옮긴 뒤 [저장 완료]를 누르세요.</div>
+  <div class="le-btns">
+    <button class="m-btn gray" style="flex:1" onclick="resetControlLayout()">🔄 기본값</button>
+    <button class="m-btn green" style="flex:2" onclick="closeLayoutEditor()">✅ 저장 완료</button>
+  </div>
+</div>
+
+<!-- ★ v32 오락실 미니게임 오버레이 (펀치 · 농구 · 사격 · 레이싱) -->
+<div id="arcade-overlay">
+  <div class="arcade-card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <span id="arcade-title" style="font-weight:900;color:#f0abfc;font-size:14px">🕹️ 네온 오락실</span>
+      <span id="arcade-score" style="font-weight:800;color:#fde047;font-size:12px">점수: 0</span>
+    </div>
+    <canvas id="arcade-canvas" width="400" height="220"></canvas>
+    <div id="arcade-hint" style="font-size:11px;color:#cbd5e1">화면을 터치하거나 버튼을 눌러 플레이!</div>
+    <div class="arcade-ctrl-row" id="arcade-ctrls"></div>
+    <button class="m-btn red" onclick="closeArcadeGame(false)">종료</button>
+  </div>
+</div>
+
+<!-- 튜토리얼 -->
+<div id="tutorial-overlay">
+  <div class="tut-card">
+    <div class="tut-badge" id="tut-badge">PROLOGUE · 1 / 5</div>
+    <div class="tut-title" id="tut-title">네온 시티 v32: 가차·오락실·카르텔·달동네·공격모드</div>
+    <div class="tut-body" id="tut-body"></div>
+    <div class="tut-dots" id="tut-dots"></div>
+    <div class="tut-actions">
+      <button class="m-btn gray" onclick="finishTutorial()">건너뛰기</button>
+      <div style="display:flex;gap:6px">
+        <button class="m-btn gray" id="tut-prev-btn" onclick="stepTutorial(-1)">이전</button>
+        <button class="m-btn green" id="tut-next-btn" onclick="stepTutorial(1)">다음 ▶</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 게임오버 -->
+<div id="gameover-overlay">
+  <div class="go-card">
+    <div class="go-title">GAME OVER</div>
+    <div class="go-sub" id="go-sub-txt">치명상을 입고 쓰러졌습니다.<br>동료를 호출해 함께 도전해 보세요.</div>
+    <div class="go-stats" id="go-stats-box">생존 일수: 1일차 · Lv.1</div>
+    <div class="go-btns">
+      <button class="m-btn green" id="go-load-btn" onclick="loadFromGameOver()">📂 마지막 저장 불러오기</button>
+      <button class="m-btn red" onclick="resetGame()">🔄 처음부터 새로 시작</button>
+    </div>
+  </div>
+</div>
+
+<!-- 이동 연출 오버레이 -->
+<div id="subway-overlay">
+  <div class="subway-card">
+    <canvas id="subway-anim-canvas" width="480" height="155"></canvas>
+    <div class="subway-title" id="subway-title-txt">🚇 이동 중...</div>
+    <div class="subway-route" id="subway-route-txt">출발지 → 목적지</div>
+    <div class="subway-track">
+      <div class="subway-fill" id="subway-fill"></div>
+      <div class="subway-train-ico" id="subway-train-ico" style="left:4%">🚇</div>
+    </div>
+    <div class="subway-eta" id="subway-eta-txt">도착까지 약 4.0초 남음</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div id="modal-backdrop" onclick="if(event.target===this) closeModal()">
+  <div id="modal-box">
+    <div id="modal-head">
+      <span id="modal-title">메뉴</span>
+      <button class="close-btn" id="modal-close" onclick="closeModal()">닫기 ✕</button>
+    </div>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<div id="worldmap-backdrop" onclick="if(event.target===this) closeWorldMap()">
+  <div id="worldmap-box">
+    <div id="worldmap-head">
+      <span>🗺️ 네온 시티 전체 지도 (50구역 요새 · 달동네 · 카르텔 · 백화점 · 공단 공장)</span>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span id="wm-pos-info" style="font-size:11px;color:#38bdf8;font-weight:700">내 위치: 0.00km, 0.00km</span>
+        <button class="close-btn" id="wm-close" onclick="closeWorldMap()">닫기 ✕</button>
+      </div>
+    </div>
+    <div id="worldmap-wrap">
+      <canvas id="worldmap-canvas"></canvas>
+      <div id="worldmap-legend"></div>
+    </div>
+  </div>
+</div>
